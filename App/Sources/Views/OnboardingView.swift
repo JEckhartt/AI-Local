@@ -83,7 +83,7 @@ struct OnboardingView: View {
                 settings.activeModelFile = selected.fileName
                 models.download(selected)
             } label: {
-                Text("Download (\(Format.bytes(selected.sizeBytes)))")
+                Text(models.partialBytes(selected) > 0 ? "Hervat download" : "Download (\(Format.bytes(selected.sizeBytes)))")
                     .font(.system(size: 17, weight: .semibold))
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .foregroundColor(Color(.systemBackground))

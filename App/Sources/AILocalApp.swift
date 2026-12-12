@@ -1,18 +1,7 @@
 import SwiftUI
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication,
-                     handleEventsForBackgroundURLSession identifier: String,
-                     completionHandler: @escaping () -> Void) {
-        Task { @MainActor in
-            ModelManager.shared.backgroundCompletionHandler = completionHandler
-        }
-    }
-}
-
 @main
 struct AILocalApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var settings: AppSettings
     @StateObject private var store: ConversationStore
     @StateObject private var models: ModelManager
