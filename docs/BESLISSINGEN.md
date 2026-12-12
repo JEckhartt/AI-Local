@@ -15,7 +15,7 @@ Alle beslissingen zijn bevestigd (TrollStore, iOS 16.5, Nederlands, mockup goedg
 | MLX Swift | Snel op Apple-chips, nette Swift-API | Kleiner modelaanbod (mlx-community), zwaarder op geheugen, jonger op iOS |
 | Apple Foundation Models | Gratis, ingebouwd | Vereist Apple Intelligence → **werkt niet op 14 Pro Max** |
 
-**Keuze: llama.cpp.** De engine zit achter een `InferenceEngine`-protocol, zodat MLX later kan worden toegevoegd.
+**Keuze: llama.cpp.** De engine is één afgeschermde klasse (`LlamaEngine`), zodat een andere engine later in te pluggen is.
 
 ## 2. Modellen
 
@@ -26,7 +26,7 @@ Alle beslissingen zijn bevestigd (TrollStore, iOS 16.5, Nederlands, mockup goedg
 
 ## 3. Platform & tech
 
-- Swift 6 + SwiftUI, geen third-party UI-libraries.
+- Swift + SwiftUI (Swift 5-taalmodus), geen third-party UI-libraries.
 - Minimum iOS 16.4 (llama.cpp-framework vereist 16.4; jouw toestel draait 16.5).
 - Opslag gesprekken: JSON-bestand in Application Support (SwiftData vereist iOS 17).
 - State: `ObservableObject` (geen `@Observable`, dat is iOS 17).
