@@ -37,6 +37,7 @@ struct ModelsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if let e = models.lastError { Text(e).foregroundColor(.red) }
                         Text("Modellen gebruiken \(Format.bytes(models.usedBytes)) · \(Format.bytes(models.freeBytes)) vrij")
+                        Text("Werkgeheugen voor deze app: \(Format.bytes(MemoryInfo.limit))")
                         Text("Tip: je kunt ook .gguf-bestanden in de map AI Local zetten via de Bestanden-app.")
                     }
                     .padding(.top, 8)
@@ -109,7 +110,7 @@ struct ModelsView: View {
                         Text("Downloaden · \(Format.bytes(d.received)) van \(Format.bytes(d.total))")
                             .font(.system(size: 13).monospacedDigit()).foregroundColor(.secondary)
                     } else {
-                        Text("Q4_K_M · \(Format.bytes(m.sizeBytes)) · \(m.note)")
+                        Text("Q4_K_M · \(Format.bytes(m.sizeBytes)) · \(MemoryInfo.fits(modelBytes: m.sizeBytes) ? m.note : "te groot voor geheugen")")
                             .font(.system(size: 13)).foregroundColor(.secondary)
                     }
                 }

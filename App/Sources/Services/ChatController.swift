@@ -14,6 +14,7 @@ final class ChatController: ObservableObject {
     @Published private(set) var isGenerating = false
     @Published private(set) var modelStatus: ModelStatus = .none
     @Published var errorMessage: String?
+    @Published private(set) var contextNotice: String?
 
     let store: ConversationStore
     let settings: AppSettings
@@ -39,6 +40,10 @@ final class ChatController: ObservableObject {
         modelStatus = .loading
         do {
             try await LlamaEngine.shared.load(path: model.url.path, contextLength: settings.contextLength)
+            let effective = LlamaEngine.shared.effectiveContextLength
+            contextNotice = effective < settings.contextLength
+                ? "Geheugen beperkt: context verlaagd naar \(effective) tokens."
+                : nil
             modelStatus = .ready
         } catch {
             modelStatus = .failed(error.localizedDescription)

@@ -115,6 +115,9 @@ struct ChatView: View {
             default:
                 Text("Waarmee kan ik helpen?").font(.title3.weight(.semibold))
                 Text("Alles blijft op je toestel.").font(.subheadline).foregroundColor(.secondary)
+                if let notice = chat.contextNotice {
+                    Text(notice).font(.footnote).foregroundColor(.secondary).padding(.top, 8)
+                }
             }
         }
         .frame(maxWidth: .infinity)

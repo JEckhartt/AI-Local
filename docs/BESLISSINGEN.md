@@ -5,7 +5,7 @@ Doel: een native iOS-app die een taalmodel volledig lokaal draait op een iPhone 
 
 Mockup: https://claude.ai/artifact/MnXpjLmACywX1TvQK6bpUG
 
-Alle beslissingen zijn bevestigd (TrollStore, iOS 16.5, Nederlands, mockup goedgekeurd).
+Alle beslissingen zijn bevestigd (KravaSign, iOS 16.5, Nederlands, mockup goedgekeurd).
 
 ## 1. Inferentie-engine
 
@@ -22,7 +22,7 @@ Alle beslissingen zijn bevestigd (TrollStore, iOS 16.5, Nederlands, mockup goedg
 - Niet in de IPA verpakt (dan is de IPA meerdere GB): downloaden in de app vanaf Hugging Face, of een `.gguf` importeren via Bestanden.
 - Kwantisatie Q4_K_M. Op 6 GB RAM zijn modellen tot ~4B parameters haalbaar.
 - Startcatalogus: Qwen3 4B (standaard, goed in het Nederlands), Qwen3 1.7B (snel), Gemma 3 4B, Llama 3.2 3B, Phi-4 mini.
-- Geheugen: entitlement `com.apple.developer.kernel.increased-memory-limit` toevoegen (werkt alleen als je sideload-methode entitlements behoudt → zie 6).
+- Geheugen: entitlement `com.apple.developer.kernel.increased-memory-limit` toevoegen (blijft bij KravaSign waarschijnlijk niet behouden → zie 6).
 
 ## 3. Platform & tech
 
@@ -52,8 +52,10 @@ Alle beslissingen zijn bevestigd (TrollStore, iOS 16.5, Nederlands, mockup goedg
 
 ## 6. Bouwen & sideloaden
 
-- Sideload via **TrollStore** (permanent, geen 7-dagen-limiet). TrollStore behoudt entitlements, dus de app krijgt het verhoogde geheugenlimiet.
-- Elke push bouwt via **GitHub Actions** (macOS-runner): XcodeGen → xcodebuild zonder signing → `ldid` fakesign met entitlements → `AI-Local.ipa`.
+- Sideload via **KravaSign** (signeerdienst). KravaSign hertekent de IPA met een eigen certificaat; de entitlement voor een hoger geheugenlimiet valt daarbij waarschijnlijk weg.
+- Daarom meet de app zelf het toegestane geheugen (`os_proc_available_memory`): modellen die niet passen worden geweigerd met uitleg, en de contextlengte wordt automatisch verlaagd als het krap is.
+- Downloads lopen in de app zelf (geen achtergronddaemon) en zijn hervatbaar.
+- Elke push bouwt via **GitHub Actions** (macOS-runner): XcodeGen → xcodebuild zonder signing → `ldid` fakesign met entitlements (KravaSign hertekent) → `AI-Local.ipa`.
 - Elke build wordt een **GitHub Release** `vX.Y.Z-buildN` met de IPA als bijlage.
 - Directe link per versie: `https://github.com/JEckhartt/AI-Local/releases/download/vX.Y.Z-buildN/AI-Local.ipa`
 - Altijd de nieuwste: `https://github.com/JEckhartt/AI-Local/releases/latest/download/AI-Local.ipa`

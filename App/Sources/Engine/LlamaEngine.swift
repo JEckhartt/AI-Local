@@ -1,4 +1,5 @@
 import Foundation
+import os
 import llama
 
 struct GenerationParams {
@@ -15,6 +16,7 @@ struct PromptMessage {
 enum EngineError: LocalizedError {
     case modelLoadFailed
     case contextFailed
+    case notEnoughMemory(model: Int64, available: Int64)
     case noModel
     case tokenizeFailed
     case decodeFailed(Int32)
@@ -23,6 +25,8 @@ enum EngineError: LocalizedError {
         switch self {
         case .modelLoadFailed: return "Het model kon niet geladen worden. Mogelijk is het bestand beschadigd of te groot voor het geheugen."
         case .contextFailed: return "Er is niet genoeg geheugen voor dit model met deze contextlengte."
+        case .notEnoughMemory(let model, let available):
+            return "Dit model (\(Format.bytes(model))) past niet in het geheugen dat iOS deze app geeft (\(Format.bytes(available))). Kies een kleiner model, zoals Qwen3 1.7B."
         case .noModel: return "Er is geen model geladen."
         case .tokenizeFailed: return "De tekst kon niet verwerkt worden."
         case .decodeFailed(let c): return "Fout tijdens het genereren (code \(c))."
@@ -45,6 +49,8 @@ final class LlamaEngine: @unchecked Sendable {
     private var vocab: OpaquePointer?
     private var loadedPath: String?
     private var loadedContextLength: Int = 0
+    /// Context actually used after fitting into memory.
+    private(set) var effectiveContextLength: Int = 0
     private var cachedTokens: [llama_token] = []
 
     private let cancelLock = NSLock()
@@ -87,13 +93,28 @@ final class LlamaEngine: @unchecked Sendable {
         if loadedPath == path, loadedContextLength == contextLength, context != nil { return }
         unloadSync()
 
+        // Fit the model and KV cache into what iOS actually allows this app.
+        let fileSize = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0
+        let available = MemoryInfo.available
+        var effectiveContext = contextLength
+        if available > 0 {
+            let headroom: Int64 = 400_000_000
+            if fileSize + headroom > available {
+                throw EngineError.notEnoughMemory(model: fileSize, available: available)
+            }
+            // Rough KV-cache cost per token, scaled from model size (~150 KB/token for a 4B Q4 model).
+            let perToken = max(fileSize / 16_000, 40_000)
+            let fits = Int((available - fileSize - headroom) / perToken)
+            effectiveContext = max(512, min(contextLength, fits / 256 * 256))
+        }
+
         var mparams = llama_model_default_params()
         mparams.n_gpu_layers = 999
         guard let m = llama_model_load_from_file(path, mparams) else { throw EngineError.modelLoadFailed }
 
         var cparams = llama_context_default_params()
         let trainCtx = Int(llama_model_n_ctx_train(m))
-        let nCtx = trainCtx > 0 ? min(contextLength, trainCtx) : contextLength
+        let nCtx = trainCtx > 0 ? min(effectiveContext, trainCtx) : effectiveContext
         cparams.n_ctx = UInt32(nCtx)
         cparams.n_batch = 512
         cparams.n_ubatch = 512
@@ -109,6 +130,7 @@ final class LlamaEngine: @unchecked Sendable {
         vocab = llama_model_get_vocab(m)
         loadedPath = path
         loadedContextLength = contextLength
+        effectiveContextLength = nCtx
         cachedTokens = []
     }
 
@@ -295,5 +317,30 @@ final class LlamaEngine: @unchecked Sendable {
             n = llama_token_to_piece(vocab, token, &buf, Int32(buf.count), 0, false)
         }
         return buf.prefix(Int(max(0, n))).map { UInt8(bitPattern: $0) }
+    }
+}
+
+enum MemoryInfo {
+    /// Memory this process can still allocate before iOS terminates it.
+    static var available: Int64 { Int64(os_proc_available_memory()) }
+
+    /// Current physical footprint of this process.
+    static var footprint: Int64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return kr == KERN_SUCCESS ? Int64(info.phys_footprint) : 0
+    }
+
+    /// Total memory iOS grants this app.
+    static var limit: Int64 { available + footprint }
+
+    static func fits(modelBytes: Int64) -> Bool {
+        let l = limit
+        return l <= 0 || modelBytes + 400_000_000 + 512 * 150_000 <= l
     }
 }

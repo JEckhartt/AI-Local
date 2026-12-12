@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 struct OnboardingView: View {
     @EnvironmentObject var models: ModelManager
     @EnvironmentObject var settings: AppSettings
-    @State private var choice: String = "qwen3-4b"
+    @State private var choice: String = MemoryInfo.fits(modelBytes: 2_497_281_120) ? "qwen3-4b" : "qwen3-1.7b"
     @State private var showImporter = false
 
     private var selected: CatalogModel { CatalogModel.all.first { $0.id == choice } ?? CatalogModel.all[0] }
@@ -31,7 +31,7 @@ struct OnboardingView: View {
                 ForEach(options, id: \.id) { opt in
                     let m = CatalogModel.all.first { $0.id == opt.id }!
                     OptionCard(title: opt.title,
-                               subtitle: "\(m.name) · ± \(Format.bytes(m.sizeBytes)) · \(m.note)",
+                               subtitle: "\(m.name) · ± \(Format.bytes(m.sizeBytes)) · \(MemoryInfo.fits(modelBytes: m.sizeBytes) ? m.note : "te groot voor geheugen")",
                                selected: choice == opt.id,
                                trailing: .radio) { choice = opt.id }
                 }
