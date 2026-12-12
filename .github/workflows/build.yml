@@ -1,0 +1,76 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LLAMA_TAG: b13000
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: brew install xcodegen ldid
+
+      - name: Download llama.cpp
+        run: |
+          mkdir -p Vendor
+          curl -sSL -o llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/llama-${LLAMA_TAG}-xcframework.zip"
+          unzip -q llama.zip -d llama_tmp
+          mv llama_tmp/build-apple/llama.xcframework Vendor/
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project AILocal.xcodeproj -scheme AILocal -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E "error:|warning: .*(LlamaEngine|Sources)|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/AILocal.app
+
+      - name: Package (fakesigned for TrollStore)
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/AILocal.app Payload/
+          for f in Payload/AILocal.app/Frameworks/*.framework; do
+            ldid -S "$f/$(basename "$f" .framework)"
+          done
+          ldid -SApp/AILocal.entitlements Payload/AILocal.app/AILocal
+          ldid -e Payload/AILocal.app/AILocal
+          zip -qry AI-Local.ipa Payload
+          ls -lh AI-Local.ipa
+
+      - name: Upload log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep 'MARKETING_VERSION' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
+          TAG="v${VERSION}-build${{ github.run_number }}"
+          gh release create "$TAG" AI-Local.ipa \
+            --target "${{ github.sha }}" \
+            --title "AI Local ${VERSION} (build ${{ github.run_number }})" \
+            --notes "Commit ${GITHUB_SHA::7} · branch ${GITHUB_REF_NAME} · llama.cpp ${LLAMA_TAG}
+
+          Direct: https://github.com/${{ github.repository }}/releases/download/${TAG}/AI-Local.ipa" \
+            --latest
