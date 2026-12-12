@@ -111,6 +111,7 @@ final class ChatController: ObservableObject {
 
         generationTask = Task {
             var reply = Message(role: .assistant, content: "")
+            var lastFlush = Date.distantPast
             await ensureModelLoaded()
             guard modelStatus == .ready else {
                 if case .failed(let msg) = modelStatus { errorMessage = msg } else { errorMessage = "Geen model beschikbaar." }
@@ -136,7 +137,11 @@ final class ChatController: ObservableObject {
                     switch event {
                     case .token(let t):
                         reply.content += t
-                        if conversation.id == convoID, replyIndex < conversation.messages.count {
+                        // Throttle UI updates: re-rendering per token makes the UI stutter.
+                        let now = Date()
+                        if now.timeIntervalSince(lastFlush) >= 0.1,
+                           conversation.id == convoID, replyIndex < conversation.messages.count {
+                            lastFlush = now
                             conversation.messages[replyIndex].content = reply.content
                         }
                     case .finished(let tps):

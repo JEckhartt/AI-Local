@@ -81,9 +81,14 @@ struct ChatView: View {
                             .frame(maxWidth: .infinity)
                     }
                     ForEach(chat.conversation.messages) { msg in
+                        let isLast = msg.id == chat.conversation.messages.last?.id
                         MessageRow(message: msg,
-                                   isStreaming: chat.isGenerating && msg.id == chat.conversation.messages.last?.id,
-                                   isLast: msg.id == chat.conversation.messages.last?.id)
+                                   isStreaming: chat.isGenerating && isLast,
+                                   isLast: isLast,
+                                   showSpeed: settings.showSpeed,
+                                   haptics: settings.haptics,
+                                   onRegenerate: { chat.regenerate() })
+                            .equatable()
                             .id(msg.id)
                     }
                     Color.clear.frame(height: 1).id("bottom")
@@ -194,13 +199,21 @@ struct CircleButton: View {
     }
 }
 
-struct MessageRow: View {
+/// Takes plain values (no environment objects) so finished messages don't re-render
+/// every time the streaming reply changes.
+struct MessageRow: View, Equatable {
     let message: Message
     let isStreaming: Bool
     let isLast: Bool
-    @EnvironmentObject var chat: ChatController
-    @EnvironmentObject var settings: AppSettings
+    let showSpeed: Bool
+    let haptics: Bool
+    let onRegenerate: () -> Void
     @State private var copied = false
+
+    static func == (a: MessageRow, b: MessageRow) -> Bool {
+        a.message == b.message && a.isStreaming == b.isStreaming && a.isLast == b.isLast &&
+        a.showSpeed == b.showSpeed && a.haptics == b.haptics
+    }
 
     var body: some View {
         if message.role == .user {
@@ -230,7 +243,7 @@ struct MessageRow: View {
                     HStack(spacing: 4) {
                         Button {
                             UIPasteboard.general.string = visible
-                            Haptics.tap(settings.haptics)
+                            Haptics.tap(haptics)
                             copied = true
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
                         } label: {
@@ -238,12 +251,12 @@ struct MessageRow: View {
                         }
                         .accessibilityLabel("Kopieer")
                         if isLast {
-                            Button { chat.regenerate() } label: {
+                            Button { onRegenerate() } label: {
                                 Image(systemName: "arrow.clockwise").frame(width: 32, height: 32)
                             }
                             .accessibilityLabel("Opnieuw genereren")
                         }
-                        if settings.showSpeed, let tps = message.tokensPerSecond, tps > 0 {
+                        if showSpeed, let tps = message.tokensPerSecond, tps > 0 {
                             Text(String(format: "%.0f tok/s", tps)).padding(.leading, 6)
                         }
                     }

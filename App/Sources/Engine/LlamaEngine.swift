@@ -43,7 +43,7 @@ enum GenerationEvent {
 final class LlamaEngine: @unchecked Sendable {
     static let shared = LlamaEngine()
 
-    private let queue = DispatchQueue(label: "ailocal.llama", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "ailocal.llama", qos: .utility)
     private var model: OpaquePointer?
     private var context: OpaquePointer?
     private var vocab: OpaquePointer?
@@ -118,9 +118,9 @@ final class LlamaEngine: @unchecked Sendable {
         cparams.n_ctx = UInt32(nCtx)
         cparams.n_batch = 512
         cparams.n_ubatch = 512
-        let threads = Int32(max(1, min(4, ProcessInfo.processInfo.activeProcessorCount - 2)))
-        cparams.n_threads = threads
-        cparams.n_threads_batch = threads
+        // The GPU does the heavy lifting; few CPU threads keep the UI responsive.
+        cparams.n_threads = 2
+        cparams.n_threads_batch = 2
         guard let c = llama_init_from_model(m, cparams) else {
             llama_model_free(m)
             throw EngineError.contextFailed
